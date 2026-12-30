@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Duskline</title><link rel="icon" href="logo.png">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;color:#fff;font:17px/1.5 "Segoe UI",system-ui,sans-serif;background:radial-gradient(90% 80% at 18% -10%,#3a2230,#1b1722 45%,#0f1117)}
+main{width:100%;max-width:440px;background:#1a1d27cc;border-radius:20px;padding:36px}h1{display:flex;align-items:center;gap:14px;margin:0 0 6px;font-size:34px}h1 img{width:58px}
+p{margin:10px 0;color:#c3c7d1}input,button{width:100%;font:inherit;border-radius:10px;border:0;padding:13px}input{margin:14px 0 12px;background:#11131a;color:#fff;border:1px solid #3a3e4b;text-align:center;font-size:21px}
+input:focus{outline:2px solid #ff7a50}button{background:#ff7a50;color:#1b0d07;font-weight:600;cursor:pointer}button:disabled{opacity:.6;cursor:default}#say{min-height:26px;color:#ffb09c}progress{width:100%;accent-color:#ff7a50}[hidden]{display:none}
+</style></head><body><main>
+<h1><img src="logo.png" alt="">Duskline</h1>
+<form id="form"><p>Type the code you were given to download the app. It's for Windows PCs.</p>
+<input id="code" aria-label="Your code" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus><button id="go">Download</button></form>
+<progress id="bar" max="1" value="0" hidden></progress><p id="say" role="status"></p>
+<div id="next" hidden><p><b>Open the downloaded file</b>, Duskline-Setup.exe. It does the rest by itself.</p><p>If Windows shows a blue warning, click <b>More info</b>, then <b>Run anyway</b>.</p></div>
+</main><script>
+const $=i=>document.getElementById(i),b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+$("form").onsubmit=async e=>{e.preventDefault();const code=$("code").value.toUpperCase().replace(/[^A-Z0-9]/g,"");$("say").textContent="Checking…";$("go").disabled=true;
+try{const m=await(await fetch("app/list.json",{cache:"no-cache"})).json();
+const raw=await crypto.subtle.importKey("raw",new TextEncoder().encode(code),"PBKDF2",false,["deriveKey"]);
+const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:b64(m.salt),iterations:m.rounds},raw,{name:"AES-GCM",length:256},false,["decrypt"]);
+const open=(n,d)=>crypto.subtle.decrypt({name:"AES-GCM",iv:b64(n)},key,d);
+try{await open(m.checkNonce,b64(m.check))}catch{$("say").textContent="This code doesn't work. Please check it for typos.";return}
+$("say").textContent="Downloading…";$("bar").hidden=false;let done=0;const out=[];
+for(const p of m.parts){const r=await fetch("app/"+p.file);if(!r.ok)throw 0;const got=[],rd=r.body.getReader();for(;;){const{done:end,value}=await rd.read();if(end)break;got.push(value);done+=value.length;$("bar").value=done/m.size}
+out.push(await open(p.nonce,await new Blob(got).arrayBuffer()))}
+out.push(new TextEncoder().encode("DUSKCODE"+code.padEnd(24)));
+const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(out,{type:"application/octet-stream"}));a.download="Duskline-Setup.exe";a.click();
+$("say").textContent="Done!";$("form").hidden=true;$("bar").hidden=true;$("next").hidden=false
+}catch{$("say").textContent="The download didn't get through. Please try again."}finally{$("go").disabled=false}}
+</script></body></html>
