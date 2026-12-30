@@ -11,9 +11,17 @@ input:focus{outline:2px solid #ff7a50}button{background:#ff7a50;color:#1b0d07;fo
 <form id="form"><p>Type the code you were given to download the app. It's for Windows PCs.</p>
 <input id="code" aria-label="Your code" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus><button id="go">Download</button></form>
 <progress id="bar" max="1" value="0" hidden></progress><p id="say" role="status"></p>
-<div id="next" hidden><p><b>Open the downloaded file</b>, Duskline-Setup.exe. It does the rest by itself.</p><p>If Windows shows a blue warning, click <b>More info</b>, then <b>Run anyway</b>.</p></div>
+<div id="next" hidden><p><b>1.</b> Right-click the downloaded <b>Duskline.zip</b> and choose <b>Extract All</b>.</p><p><b>2.</b> In the folder that opens, double-click <b>Duskline</b> (the one with the logo).</p><p>If Windows shows a blue warning, click <b>More info</b>, then <b>Run anyway</b>.</p></div>
 </main><script>
 const $=i=>document.getElementById(i),b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+// The code goes into the zip as one more file, so that nobody types it twice.
+async function withFile(zip,name,data){let crc=~0;for(const b of data){crc^=b;for(let i=0;i<8;i++)crc=crc>>>1^(crc&1?0xEDB88320:0)}crc=~crc>>>0;
+const end=new DataView(await zip.slice(-22).arrayBuffer());if(end.getUint32(0,true)!==0x06054b50)throw 0;
+const count=end.getUint16(10,true),size=end.getUint32(12,true),at=end.getUint32(16,true),n=new TextEncoder().encode(name);
+const head=(sig,len,o)=>{const v=new DataView(new ArrayBuffer(len));v.setUint32(0,sig,true);if(o)v.setUint16(4,20,true);v.setUint16(4+o,20,true);v.setUint16(12+o,0x5b9f,true);v.setUint32(14+o,crc,true);v.setUint32(18+o,data.length,true);v.setUint32(22+o,data.length,true);v.setUint16(26+o,n.length,true);return v};
+const local=head(0x04034b50,30,0),dir=head(0x02014b50,46,2);dir.setUint32(42,at,true);
+const more=30+n.length+data.length;end.setUint16(8,count+1,true);end.setUint16(10,count+1,true);end.setUint32(12,size+46+n.length,true);end.setUint32(16,at+more,true);
+return new Blob([zip.slice(0,at),local,n,data,zip.slice(at,at+size),dir,n,end],{type:"application/zip"})}
 $("form").onsubmit=async e=>{e.preventDefault();const code=$("code").value.toUpperCase().replace(/[^A-Z0-9]/g,"");$("say").textContent="Checking…";$("go").disabled=true;
 try{const m=await(await fetch("app/list.json",{cache:"no-cache"})).json();
 const raw=await crypto.subtle.importKey("raw",new TextEncoder().encode(code),"PBKDF2",false,["deriveKey"]);
@@ -23,8 +31,8 @@ try{await open(m.checkNonce,b64(m.check))}catch{$("say").textContent="This code 
 $("say").textContent="Downloading…";$("bar").hidden=false;let done=0;const out=[];
 for(const p of m.parts){const r=await fetch("app/"+p.file);if(!r.ok)throw 0;const got=[],rd=r.body.getReader();for(;;){const{done:end,value}=await rd.read();if(end)break;got.push(value);done+=value.length;$("bar").value=done/m.size}
 out.push(await open(p.nonce,await new Blob(got).arrayBuffer()))}
-out.push(new TextEncoder().encode("DUSKCODE"+code.padEnd(24)));
-const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(out,{type:"application/octet-stream"}));a.download="Duskline-Setup.exe";a.click();
+const zip=await withFile(new Blob(out),"code.txt",new TextEncoder().encode(code));
+const a=document.createElement("a");a.href=URL.createObjectURL(zip);a.download="Duskline.zip";a.click();
 $("say").textContent="Done!";$("form").hidden=true;$("bar").hidden=true;$("next").hidden=false
 }catch{$("say").textContent="The download didn't get through. Please try again."}finally{$("go").disabled=false}}
 </script></body></html>
